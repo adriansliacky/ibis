@@ -39,6 +39,26 @@ def _infer_string() -> bool:
     return not PANDAS_LT_3 or bool(pd.options.future.infer_string)
 
 
+def strings_as_objects(df: pd.DataFrame) -> pd.DataFrame:
+    """Return `df` with its string-dtype columns as object columns.
+
+    A column of strings has a string dtype on pandas >= 3, and a missing value
+    in it is NaN or `pd.NA`. Database drivers send those as a float or not at
+    all. In the object column that pandas < 3 infers, a missing value is the
+    `None` that every driver sends as NULL.
+    """
+    string_columns = [
+        name for name, dtype in df.dtypes.items() if isinstance(dtype, pd.StringDtype)
+    ]
+    if not string_columns:
+        return df
+    # not `assign`, which takes the names as keywords and so rejects "self"
+    df = df.copy(deep=False)
+    for col in string_columns:
+        df[col] = df[col].astype(object).where(df[col].notna(), None)
+    return df
+
+
 class PandasType(NumpyType):
     @classmethod
     def to_ibis(cls, typ, nullable=True):
